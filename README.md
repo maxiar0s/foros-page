@@ -70,3 +70,34 @@ No se incluye comando de limpieza destructiva ni se debe eliminar el volumen com
 ## Arquetipo Maven backend
 
 `archetype/` contiene un arquetipo Maven independiente que genera un esqueleto Spring Boot Java 17. Consulta [`archetype/README.md`](archetype/README.md) para instalarlo localmente y generar un proyecto. El arquetipo es una plantilla para nuevos proyectos; no hay evidencia de que los servicios `users-service`, `forum-service` o `moderation-service` existentes se hayan generado con él.
+
+## Semana 8 — Pruebas unitarias, cobertura y presentación
+
+### Patrón de diseño del FrontEnd
+
+El frontend Angular sigue el patrón de **componente standalone con estado reactivo
+y reglas puras separadas**: `app.component.ts` orquesta pantallas y colecciones
+(`categories`, `topics`, `comments`, `users`) y llama a las APIs; `password-rules.ts`
+y `form-validation.ts` concentran las reglas como funciones puras testeables;
+`auth.interceptor.ts` aplica el patrón *chain of responsibility* de HTTP para adjuntar
+el JWT a toda salida que lo requiera. Detalle y justificación en `docs/semana-8-entrega.md`.
+
+### Pruebas unitarias y cobertura (Karma + SonarQube local)
+
+```sh
+cd frontend
+npm ci
+npm run test:coverage   # 47 specs Jasmine; genera coverage/foro/lcov.info
+```
+
+Cobertura de referencia (Karma/Chrome Headless): statements 98,8 %, branches 95,3 %,
+functions 97,3 %, lines 100 % — sobre el mínimo de 80 % pedido. Los umbrales quedan
+fijados en `frontend/karma.conf.js` y la lectura en SonarQube se hace **en local, sin
+Docker**, siguiendo `docs/sonarqube-local.md` (servidor ZIP + sonar-scanner + token).
+
+Backend: `mvn test` en `users-service` (10), `forum-service` (2) y `moderation-service` (2), todos en verde.
+
+### Entrega Semana 8
+
+Checklist contra la rúbrica, contenido del ZIP y guion cronometrado (≤10 min) para el video
+de Kaltura: ver `docs/semana-8-entrega.md`.
