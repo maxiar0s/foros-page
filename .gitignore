@@ -13,3 +13,12 @@
 .atl/
 odd/
 Thumbs.db
+
+# Frontend deps & coverage (Semana 8)
+**/node_modules/
+frontend/coverage/
+foro-coverage/
+
+frontend/dist/
+frontend/.angular/
+frontend/.scannerwork/

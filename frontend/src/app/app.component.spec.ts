@@ -152,3 +152,464 @@ describe('AppComponent validation and startup', () => {
     fixture.destroy();
   });
 });
+
+describe('AppComponent Semana 8 — flujos completos', () => {
+  let http: HttpTestingController;
+  const member = { id: 2, username: 'member', role: 'USER' as const };
+  const admin = { id: 1, username: 'admin', role: 'ADMIN' as const };
+  const category = { id: 1, name: 'Ayuda' };
+  const topic = { id: 12, title: 'Tema uno', body: 'Contenido', authorId: 2, category, createdAt: '2026-01-01T00:00:00Z' };
+  const topic2 = { id: 13, title: 'Tema dos', body: 'Otro', authorId: 1, category: { id: 2, name: 'Anuncios' }, createdAt: '2026-01-02T00:00:00Z' };
+  const comment = { id: 34, body: 'Comentario', authorId: 2, createdAt: '2026-01-01T00:00:00Z' };
+
+  beforeEach(async () => {
+    localStorage.removeItem('foro-token');
+    window.location.hash = '';
+    await TestBed.configureTestingModule({
+      imports: [AppComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()]
+    }).compileComponents();
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => { http.verify(); localStorage.removeItem('foro-token'); window.location.hash = ''; });
+
+  function createApp() {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    return { fixture, app: fixture.componentInstance };
+  }
+  function flushForum(topics: unknown[] = []) {
+    http.expectOne('/forum-api/categories').flush([category]);
+    http.expectOne('/forum-api/topics').flush(topics);
+    topics.forEach((t) => http.expectOne(`/forum-api/topics/${(t as { id: number }).id}/comments`).flush([]));
+  }
+  it('ngOnInit con token válido carga identidad, perfil y foro', () => {
+    localStorage.setItem('foro-token', 'tok');
+    const { app, fixture } = createApp();
+    http.expectOne('/users-api/auth/me').flush(member);
+    http.expectOne('/users-api/users/me').flush({ ...member, email: 'm@test.cl' });
+    flushForum([topic]);
+    expect(app.identity?.username).toBe('member');
+    expect(app.screen).toBe('forum');
+    expect(app.profile.email).toBe('m@test.cl');
+    expect(app.categories.length).toBe(1);
+    expect(app.topics.length).toBe(1);
+    fixture.destroy();
+  });
+
+  it('ngOnInit con token inválido cierra sesión sin aviso', () => {
+    localStorage.setItem('foro-token', 'tok-mal');
+    const { app, fixture } = createApp();
+    http.expectOne('/users-api/auth/me').flush({ detail: 'No autorizado' }, { status: 401, statusText: 'Unauthorized' });
+    expect(app.identity).toBeNull();
+    expect(app.screen).toBe('login');
+    expect(app.notice).toBe('');
+    expect(localStorage.getItem('foro-token')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('ngOnInit detecta resetToken en el hash y abre la pantalla reset', () => {
+    window.location.hash = '#resetToken=tok-xyz';
+    const { app, fixture } = createApp();
+    expect(app.screen).toBe('reset');
+    expect(app.resetData.token).toBe('tok-xyz');
+    fixture.destroy();
+  });
+
+  it('login exitoso guarda el token, carga perfil y foro, y avisa bienvenida', () => {
+    const { app, fixture } = createApp();
+    app.loginData = { username: 'member', password: 'DemoPass123!' };
+    app.login();
+    const loginReq = http.expectOne('/users-api/auth/login');
+    expect(loginReq.request.method).toBe('POST');
+    loginReq.flush({ token: 'tok-nuevo' });
+    http.expectOne('/users-api/auth/me').flush(member);
+    http.expectOne('/users-api/users/me').flush({ ...member, email: 'm@test.cl' });
+    flushForum([]);
+    expect(localStorage.getItem('foro-token')).toBe('tok-nuevo');
+    expect(app.notice).toContain('Bienvenido');
+    expect(app.error).toBeFalse();
+    fixture.destroy();
+  });
+
+  it('login con credenciales rechazadas muestra el detalle del error', () => {
+    const { app, fixture } = createApp();
+    app.loginData = { username: 'member', password: 'mala' };
+    app.login();
+    http.expectOne('/users-api/auth/login').flush({ detail: 'Credenciales inválidas' }, { status: 401, statusText: 'Unauthorized' });
+    expect(app.notice).toBe('Credenciales inválidas');
+    expect(app.error).toBeTrue();
+    expect(localStorage.getItem('foro-token')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('login cuyo /me falla tras autenticar muestra el error', () => {
+    const { app, fixture } = createApp();
+    app.login();
+    http.expectOne('/users-api/auth/login').flush({ token: 'tok' });
+    http.expectOne('/users-api/auth/me').flush({ message: 'Error de identidad' }, { status: 500, statusText: 'Error' });
+    expect(app.notice).toBe('Error de identidad');
+    fixture.destroy();
+  });
+
+  it('register exitoso limpia el formulario y vuelve a login con aviso', () => {
+    const { app, fixture } = createApp();
+    app.registerData = { username: 'nuevo', email: 'n@test.cl', password: 'DemoPass123!', confirm: 'DemoPass123!' };
+    app.register();
+    const req = http.expectOne('/users-api/auth/register');
+    expect(req.request.body).toEqual({ username: 'nuevo', email: 'n@test.cl', password: 'DemoPass123!' });
+    req.flush({}, { status: 201, statusText: 'Created' });
+    expect(app.registerData.username).toBe('');
+    expect(app.screen).toBe('login');
+    expect(app.notice).toContain('Cuenta creada');
+    fixture.destroy();
+  });
+
+  it('fail cubre error sin conexión (status 0), message y fallback genérico', () => {
+    const { app, fixture } = createApp();
+    app.registerData = { username: 'x', email: 'x@test.cl', password: 'DemoPass123!', confirm: 'DemoPass123!' };
+    app.register();
+    http.expectOne('/users-api/auth/register').flush(null, { status: 0, statusText: '' });
+    expect(app.notice).toContain('No se pudo conectar');
+    app.register();
+    http.expectOne('/users-api/auth/register').flush({ message: 'Correo en uso' }, { status: 409, statusText: 'Conflict' });
+    expect(app.notice).toBe('Correo en uso');
+    app.register();
+    http.expectOne('/users-api/auth/register').flush({}, { status: 400, statusText: 'Bad' });
+    expect(app.notice).toBe('No se pudo completar la solicitud.');
+    expect(app.error).toBeTrue();
+    fixture.destroy();
+  });
+
+  it('logout limpia token e identidad y avisa el cierre', () => {
+    const { app, fixture } = createApp();
+    localStorage.setItem('foro-token', 'tok');
+    app.identity = member;
+    app.screen = 'forum';
+    app.logout();
+    expect(localStorage.getItem('foro-token')).toBeNull();
+    expect(app.identity).toBeNull();
+    expect(app.screen).toBe('login');
+    expect(app.notice).toBe('Sesión cerrada.');
+    fixture.destroy();
+  });
+
+  it('go limpia avisos y al ir al foro recarga categorías y temas', () => {
+    const { app, fixture } = createApp();
+    app.notice = 'aviso'; app.error = true;
+    app.go('register');
+    expect(app.notice).toBe(''); expect(app.error).toBeFalse(); expect(app.screen).toBe('register');
+    app.go('forum');
+    flushForum([topic, topic2]);
+    expect(app.topics.length).toBe(2);
+    expect(app.commentCounts[12]).toBe(0);
+    fixture.destroy();
+  });
+
+  it('showRecovery precarga el correo del perfil; requestRecovery fallido avisa', () => {
+    const { app, fixture } = createApp();
+    app.profile = { ...member, email: 'yo@test.cl' };
+    app.showRecovery();
+    expect(app.recoveryEmail).toBe('yo@test.cl');
+    expect(app.screen).toBe('recovery');
+    app.requestRecovery();
+    http.expectOne('/users-api/auth/recover').flush({ detail: 'Sin conexión' }, { status: 0, statusText: '' });
+    expect(app.notice).toContain('No se pudo conectar');
+    fixture.destroy();
+  });
+
+  it('resetPassword no envía nada sin token, con clave inválida o sin confirmar', () => {
+    const { app, fixture } = createApp();
+    app.resetData = { token: '', password: 'DemoPass123!', confirm: 'DemoPass123!' };
+    app.resetPassword();
+    app.resetData = { token: 't', password: 'debil', confirm: 'debil' };
+    app.resetPassword();
+    app.resetData = { token: 't', password: 'DemoPass123!', confirm: 'otra' };
+    app.resetPassword();
+    http.expectNone('/users-api/auth/reset-password');
+    fixture.destroy();
+  });
+
+  it('resetPassword fallido avisa el error', () => {
+    const { app, fixture } = createApp();
+    app.resetData = { token: 'tok-viejo', password: 'DemoPass123!', confirm: 'DemoPass123!' };
+    app.resetPassword();
+    http.expectOne('/users-api/auth/reset-password').flush({ detail: 'Token expirado' }, { status: 401, statusText: 'Unauthorized' });
+    expect(app.notice).toBe('Token expirado');
+    expect(app.error).toBeTrue();
+    fixture.destroy();
+  });
+
+  it('saveProfile exitoso actualiza el perfil; fallido conserva el aviso de error', () => {
+    const { app, fixture } = createApp();
+    app.profile = { ...member, email: 'nuevo@test.cl' };
+    app.saveProfile();
+    const req = http.expectOne(req2 => req2.url === '/users-api/users/me' && req2.method === 'PUT');
+    req.flush({ ...member, email: 'nuevo@test.cl' });
+    expect(app.notice).toContain('Perfil actualizado');
+    app.saveProfile();
+    http.expectOne(req2 => req2.url === '/users-api/users/me' && req2.method === 'PUT')
+      .flush({ detail: 'Correo en uso' }, { status: 409, statusText: 'Conflict' });
+    expect(app.notice).toBe('Correo en uso');
+    fixture.destroy();
+  });
+
+  it('loadTopics envía search recortado como parámetro y cuenta comentarios', () => {
+    const { app, fixture } = createApp();
+    app.search = '  hola  ';
+    app.loadTopics();
+    const req = http.expectOne(r => r.url === '/forum-api/topics' && r.params.get('search') === 'hola');
+    req.flush([topic]);
+    http.expectOne('/forum-api/topics/12/comments').flush([comment, comment]);
+    expect(app.commentCounts[12]).toBe(2);
+    expect(app.topics[0].title).toBe('Tema uno');
+    fixture.destroy();
+  });
+
+  it('loadTopics sin búsqueda no envía parámetro; y el error se notifica', () => {
+    const { app, fixture } = createApp();
+    app.search = '   ';
+    app.loadTopics();
+    const req = http.expectOne(r => r.url === '/forum-api/topics');
+    expect(req.request.params.has('search')).toBeFalse();
+    req.flush({ detail: 'Fallo foro' }, { status: 500, statusText: 'Error' });
+    expect(app.notice).toBe('Fallo foro');
+    fixture.destroy();
+  });
+
+  it('toggleComments abre, carga comentarios y vuelve a cerrar sin nueva petición', () => {
+    const { app, fixture } = createApp();
+    app.toggleComments(topic);
+    http.expectOne('/forum-api/topics/12/comments').flush([comment]);
+    expect(app.openTopicId).toBe(12);
+    expect(app.comments.length).toBe(1);
+    app.toggleComments(topic);
+    expect(app.openTopicId).toBeNull();
+    http.expectNone('/forum-api/topics/12/comments');
+    fixture.destroy();
+  });
+
+  it('toggleComments fallido notifica el error', () => {
+    const { app, fixture } = createApp();
+    app.toggleComments(topic);
+    http.expectOne('/forum-api/topics/12/comments').flush({ detail: 'Sin permiso' }, { status: 403, statusText: 'Forbidden' });
+    expect(app.notice).toBe('Sin permiso');
+    fixture.destroy();
+  });
+
+  it('addComment exitoso limpia el borrador, recarga comentarios y suma el contador', () => {
+    const { app, fixture } = createApp();
+    app.openTopicId = 12;
+    app.commentCounts[12] = 1;
+    app.commentDraft = '  Mi aporte  ';
+    app.addComment(topic);
+    const req = http.expectOne('/forum-api/topics/12/comments');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ body: 'Mi aporte' });
+    req.flush({ ...comment, body: 'Mi aporte' });
+    http.expectOne('/forum-api/topics/12/comments').flush([comment, comment]);
+    expect(app.commentDraft).toBe('');
+    expect(app.commentCounts[12]).toBe(2);
+    fixture.destroy();
+  });
+
+  it('addComment fallido notifica y conserva el borrador', () => {
+    const { app, fixture } = createApp();
+    app.openTopicId = 12;
+    app.commentDraft = 'texto';
+    app.addComment(topic);
+    http.expectOne('/forum-api/topics/12/comments').flush({}, { status: 500, statusText: 'Error' });
+    expect(app.notice).toBe('No se pudo completar la solicitud.');
+    expect(app.commentDraft).toBe('texto');
+    fixture.destroy();
+  });
+
+  it('newTopic abre el formulario limpio y createTopic publica y recarga', () => {
+    const { app, fixture } = createApp();
+    app.topicDraft = { title: 'viejo', body: 'viejo', categoryId: 9 };
+    app.newTopic();
+    expect(app.topicFormOpen).toBeTrue();
+    expect(app.topicDraft).toEqual({ title: '', body: '', categoryId: null });
+    app.topicDraft = { title: '  Título  ', body: '  Cuerpo  ', categoryId: 1 };
+    app.createTopic();
+    const req = http.expectOne('/forum-api/topics');
+    expect(req.request.body).toEqual({ title: 'Título', body: 'Cuerpo', categoryId: 1 });
+    req.flush(topic, { status: 201, statusText: 'Created' });
+    http.expectOne('/forum-api/topics').flush([topic]);
+    http.expectOne('/forum-api/topics/12/comments').flush([]);
+    expect(app.topicFormOpen).toBeFalse();
+    expect(app.notice).toContain('Tema publicado');
+    fixture.destroy();
+  });
+
+  it('createTopic sin categoría no envía petición; y el fallo se notifica', () => {
+    const { app, fixture } = createApp();
+    app.topicDraft = { title: 'T', body: 'B', categoryId: null };
+    app.createTopic();
+    http.expectNone('/forum-api/topics');
+    app.topicDraft = { title: 'T', body: 'B', categoryId: 1 };
+    app.createTopic();
+    http.expectOne('/forum-api/topics').flush({ detail: 'Categoría inválida' }, { status: 400, statusText: 'Bad' });
+    expect(app.notice).toBe('Categoría inválida');
+    fixture.destroy();
+  });
+
+  it('canModerate: ADMIN todo, autor lo suyo, resto no, sin sesión no', () => {
+    const { app, fixture } = createApp();
+    expect(app.canModerate(2)).toBeFalse();
+    app.identity = member;
+    expect(app.canModerate(2)).toBeTrue();
+    expect(app.canModerate(1)).toBeFalse();
+    app.identity = admin;
+    expect(app.canModerate(999)).toBeTrue();
+    fixture.destroy();
+  });
+
+  it('visibleTopics filtra por categoría y sin filtro muestra todo', () => {
+    const { app, fixture } = createApp();
+    app.topics = [topic, topic2];
+    expect(app.visibleTopics.length).toBe(2);
+    app.categoryFilter = '1';
+    expect(app.visibleTopics.map(t => t.id)).toEqual([12]);
+    app.categoryFilter = '99';
+    expect(app.visibleTopics).toEqual([]);
+    app.categoryFilter = '';
+    expect(app.visibleTopics.length).toBe(2);
+    fixture.destroy();
+  });
+
+  it('passwordValid y passwordValidForReset reflejan las reglas completas', () => {
+    const { app, fixture } = createApp();
+    app.registerData.password = 'debil';
+    expect(app.passwordValid).toBeFalse();
+    app.registerData.password = 'DemoPass123!';
+    expect(app.passwordValid).toBeTrue();
+    app.resetData.password = 'sinmayuscula1!';
+    expect(app.passwordValidForReset).toBeFalse();
+    app.resetData.password = 'DemoPass123!';
+    expect(app.passwordValidForReset).toBeTrue();
+    expect(app.passwordRules('Abc1!xyz').special).toBeTrue();
+    expect(app.isNonBlank('  x ')).toBeTrue();
+    expect(app.isNonBlank('   ')).toBeFalse();
+    fixture.destroy();
+  });
+
+  it('deleteTopic cancelado por confirmación no envía petición', () => {
+    const { app, fixture } = createApp();
+    app.identity = admin;
+    spyOn(window, 'confirm').and.returnValue(false);
+    app.deleteTopic(topic);
+    http.expectNone('/moderation-api/topics/12');
+    fixture.destroy();
+  });
+
+  it('deleteTopic fallido notifica el error', () => {
+    const { app, fixture } = createApp();
+    app.identity = member;
+    app.topics = [topic];
+    spyOn(window, 'confirm').and.returnValue(true);
+    app.deleteTopic(topic);
+    http.expectOne('/forum-api/topics/12').flush({ detail: 'No autorizado' }, { status: 403, statusText: 'Forbidden' });
+    expect(app.notice).toBe('No autorizado');
+    expect(app.topics.length).toBe(1);
+    fixture.destroy();
+  });
+
+  it('deleteComment cancelado no envía petición y el fallo notifica', () => {
+    const { app, fixture } = createApp();
+    app.identity = admin;
+    const confirmSpy = spyOn(window, 'confirm').and.returnValue(false);
+    app.deleteComment(topic, comment);
+    http.expectNone('/moderation-api/topics/12/comments/34');
+    confirmSpy.and.returnValue(true);
+    app.comments = [comment]; app.commentCounts[12] = 1;
+    app.deleteComment(topic, comment);
+    http.expectOne('/moderation-api/topics/12/comments/34').flush({ detail: 'Fallo' }, { status: 500, statusText: 'Error' });
+    expect(app.notice).toBe('Fallo');
+    fixture.destroy();
+  });
+
+  it('addCategory ignora vacías, publica válidas y recarga el foro', () => {
+    const { app, fixture } = createApp();
+    app.categoryDraft = '   ';
+    app.addCategory();
+    http.expectNone('/forum-api/categories');
+    app.categoryDraft = '  Deportes  ';
+    app.addCategory();
+    const req = http.expectOne(r => r.url === '/forum-api/categories' && r.method === 'POST');
+    expect(req.request.body).toEqual({ name: 'Deportes' });
+    req.flush({ id: 9, name: 'Deportes' }, { status: 201, statusText: 'Created' });
+    flushForum([]);
+    expect(app.categoryDraft).toBe('');
+    fixture.destroy();
+  });
+
+  it('addCategory fallido notifica el error', () => {
+    const { app, fixture } = createApp();
+    app.categoryDraft = 'X';
+    app.addCategory();
+    http.expectOne(r => r.url === '/forum-api/categories' && r.method === 'POST')
+      .flush({ detail: 'Duplicada' }, { status: 409, statusText: 'Conflict' });
+    expect(app.notice).toBe('Duplicada');
+    fixture.destroy();
+  });
+
+  it('deleteCategory: cancelar no envía, confirmar elimina y recarga; fallo notifica', () => {
+    const { app, fixture } = createApp();
+    const confirmSpy = spyOn(window, 'confirm').and.returnValue(false);
+    app.deleteCategory(category);
+    http.expectNone('/forum-api/categories/1');
+    confirmSpy.and.returnValue(true);
+    app.deleteCategory(category);
+    http.expectOne('/forum-api/categories/1').flush(null, { status: 204, statusText: 'No Content' });
+    flushForum([]);
+    app.deleteCategory(category);
+    http.expectOne('/forum-api/categories/1').flush({ detail: 'En uso' }, { status: 409, statusText: 'Conflict' });
+    expect(app.notice).toBe('En uso');
+    fixture.destroy();
+  });
+
+  it('loadUsers carga la lista admin y notifica el fallo', () => {
+    const { app, fixture } = createApp();
+    app.loadUsers();
+    http.expectOne('/users-api/users').flush([{ id: 2, username: 'member', email: 'm@test.cl', role: 'USER' }]);
+    expect(app.users.length).toBe(1);
+    app.loadUsers();
+    http.expectOne('/users-api/users').flush({ detail: 'Solo admin' }, { status: 403, statusText: 'Forbidden' });
+    expect(app.notice).toBe('Solo admin');
+    fixture.destroy();
+  });
+
+  it('renderiza login, registro con reglas, foro con temas y perfil en el DOM', async () => {
+    const { app, fixture } = createApp();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('h1')?.textContent).toContain('Iniciar sesión');
+
+    app.go('register');
+    fixture.detectChanges();
+    const ruleItems = fixture.nativeElement.querySelectorAll('#password-rules li');
+    expect(ruleItems.length).toBe(5);
+    expect(fixture.nativeElement.querySelector('#reg-password')).toBeTruthy();
+
+    app.identity = member;
+    app.screen = 'forum';
+    app.topics = [topic];
+    app.commentCounts = { 12: 1 };
+    app.openTopicId = 12;
+    app.comments = [comment];
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Tema uno');
+    expect(fixture.nativeElement.textContent).toContain('Comentarios (1)');
+
+    app.screen = 'profile';
+    app.profile.email = 'm@test.cl';
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const emailInput = fixture.nativeElement.querySelector('#profile-email') as HTMLInputElement;
+    expect(emailInput?.value).toBe('m@test.cl');
+    fixture.destroy();
+  });
+
+});
