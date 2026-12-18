@@ -11,17 +11,18 @@ interface Category { id: number; name: string; }
 interface Topic { id: number; title: string; body: string; authorId: number; category: Category; createdAt: string; }
 interface Comment { id: number; body: string; authorId: number; createdAt: string; }
 interface AdminUser { id: number; username: string; email: string; role: 'USER' | 'ADMIN'; }
-type Screen = 'login' | 'register' | 'forum' | 'profile' | 'recovery' | 'reset';
+type Screen = 'login' | 'register' | 'forum' | 'profile' | 'recovery' | 'reset' | 'users';
 
 @Component({
   selector: 'app-root', standalone: true, imports: [CommonModule, FormsModule],
   template: `
     <header class="border-bottom bg-white"><nav class="container navbar navbar-expand-md" aria-label="Navegación principal">
       <a class="navbar-brand fw-bold" href="#" (click)="$event.preventDefault(); go('forum')">Foro DUOC</a>
-      <div class="ms-auto d-flex gap-2 align-items-center">
+      <div class="ms-auto d-flex flex-wrap gap-2 align-items-center">
         <ng-container *ngIf="identity; else guestNav">
           <span class="small text-secondary">{{identity.username}} · {{identity.role}}</span>
           <button class="btn btn-outline-primary btn-sm" (click)="go('profile')">Mi perfil</button>
+          <button *ngIf="identity?.role === 'ADMIN'" class="btn btn-outline-primary btn-sm" (click)="go('users')">Usuarios</button>
           <button class="btn btn-outline-secondary btn-sm" (click)="logout()">Salir</button>
         </ng-container>
         <ng-template #guestNav>
@@ -70,6 +71,23 @@ type Screen = 'login' | 'register' | 'forum' | 'profile' | 'recovery' | 'reset';
           <button class="btn btn-primary" [disabled]="profileForm.invalid">Guardar cambios</button></form>
         <hr><h2 class="h5">Seguridad</h2><button class="btn btn-link px-0" (click)="showRecovery()">Enviar instrucciones para cambiar mi contraseña</button>
       </div></section>
+      <section *ngIf="screen === 'users'" class="row justify-content-center"><div class="col-12 col-lg-10">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h1 class="h3 mb-0">Administrar usuarios</h1><button class="btn btn-outline-secondary" (click)="go('forum')">Volver al foro</button></div>
+        <form (ngSubmit)="saveUser()" #userForm="ngForm" class="card card-body mb-4" novalidate>
+          <h2 class="h5">{{ editingUserId !== null ? 'Editar usuario #' + editingUserId : 'Crear usuario' }}</h2>
+          <div class="row g-3">
+            <div class="col-12 col-md-6"><label class="form-label" for="user-username">Nombre de usuario</label><input id="user-username" name="username" class="form-control" [(ngModel)]="userDraft.username" required maxlength="50" autocomplete="off"></div>
+            <div class="col-12 col-md-6"><label class="form-label" for="user-email">Correo electrónico</label><input id="user-email" name="email" type="email" class="form-control" [(ngModel)]="userDraft.email" required email maxlength="254" autocomplete="off"></div>
+            <div class="col-12 col-md-6"><label class="form-label" for="user-role">Rol</label><select id="user-role" name="role" class="form-select" [(ngModel)]="userDraft.role" required><option value="USER">USER</option><option value="ADMIN">ADMIN</option></select></div>
+            <div class="col-12 col-md-6" *ngIf="editingUserId === null"><label class="form-label" for="user-password">Contraseña inicial</label><input id="user-password" name="password" type="password" class="form-control" [(ngModel)]="userDraft.password" required minlength="12" maxlength="72" autocomplete="new-password" aria-describedby="user-password-help"><div id="user-password-help" class="form-text">Entre 12 y 72 caracteres.</div></div>
+          </div>
+          <div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary" [disabled]="userForm.invalid">{{ editingUserId !== null ? 'Guardar cambios' : 'Crear usuario' }}</button><button *ngIf="editingUserId !== null" type="button" class="btn btn-outline-secondary" (click)="cancelUserEdit()">Cancelar</button></div>
+        </form>
+        <div class="table-responsive"><table class="table align-middle"><thead><tr><th scope="col">Usuario</th><th scope="col">Correo</th><th scope="col">Rol</th><th scope="col" class="text-end">Acciones</th></tr></thead><tbody>
+          <tr *ngFor="let user of users"><td>{{ user.username }}</td><td class="text-break">{{ user.email }}</td><td><span class="badge text-bg-light">{{ user.role }}</span></td><td class="text-end"><button class="btn btn-sm btn-link" (click)="editUser(user)">Editar</button><button class="btn btn-sm btn-link text-danger" (click)="deleteUser(user)">Eliminar</button></td></tr>
+        </tbody></table></div>
+        <p *ngIf="!users.length" class="text-secondary">No hay usuarios cargados.</p>
+      </div></section>
       <section *ngIf="screen === 'forum'">
         <div class="row align-items-center mb-4"><div class="col-12 col-md-8"><h1 class="h3 mb-1">Conversaciones de la comunidad</h1><p class="text-secondary mb-0">Busca un tema o explora por categoría.</p></div>
           <div class="col-12 col-md-4 text-md-end" *ngIf="identity"><button class="btn btn-primary mt-3 mt-md-0" (click)="newTopic()">Nuevo tema</button></div></div>
@@ -86,7 +104,7 @@ type Screen = 'login' | 'register' | 'forum' | 'profile' | 'recovery' | 'reset';
         </div></article><p *ngIf="!visibleTopics.length" class="text-secondary">No hay temas para mostrar.</p></div>
         <aside class="col-12 col-lg-4"><div class="card"><div class="card-body"><h2 class="h5">Categorías</h2><ul class="list-unstyled mb-0"><li *ngFor="let category of categories" class="py-1">{{category.name}} <button class="btn btn-sm btn-link" (click)="categoryFilter = category.id.toString()">Ver</button><button *ngIf="identity?.role === 'ADMIN'" class="btn btn-sm btn-link text-danger" (click)="deleteCategory(category)" aria-label="Eliminar categoría">Eliminar</button></li></ul>
           <form *ngIf="identity?.role === 'ADMIN'" (ngSubmit)="addCategory()" class="mt-3"><label class="form-label" for="new-category">Agregar categoría</label><div class="input-group"><input id="new-category" name="category" class="form-control" [(ngModel)]="categoryDraft" required maxlength="100"><button class="btn btn-outline-primary">Agregar</button></div></form></div></div>
-          <div *ngIf="identity?.role === 'ADMIN'" class="card mt-3"><div class="card-body"><h2 class="h5">Administrar usuarios</h2><button class="btn btn-sm btn-outline-primary" (click)="loadUsers()">Ver usuarios</button><ul *ngIf="users.length" class="list-unstyled mt-2"><li *ngFor="let user of users" class="py-1">{{user.username}} · {{user.role}}</li></ul></div></div>
+          <div *ngIf="identity?.role === 'ADMIN'" class="card mt-3"><div class="card-body"><h2 class="h5">Administración</h2><button class="btn btn-sm btn-outline-primary" (click)="go('users')">Administrar usuarios</button></div></div>
         </aside></div>
       </section>
       <div *ngIf="screen === 'forum' && identity && topicFormOpen" class="modal d-block" role="dialog" aria-modal="true" aria-labelledby="topic-dialog-title"><div class="modal-dialog"><div class="modal-content"><form (ngSubmit)="createTopic()" #topicForm="ngForm"><div class="modal-header"><h2 id="topic-dialog-title" class="modal-title fs-5">Nuevo tema</h2><button type="button" class="btn-close" aria-label="Cerrar" (click)="topicFormOpen=false"></button></div><div class="modal-body"><label class="form-label" for="topic-title">Título</label><input id="topic-title" name="title" class="form-control mb-3" [(ngModel)]="topicDraft.title" required maxlength="200"><label class="form-label" for="topic-category">Categoría</label><select id="topic-category" name="category" class="form-select mb-3" [(ngModel)]="topicDraft.categoryId" required><option [ngValue]="null">Elige una categoría</option><option *ngFor="let c of categories" [ngValue]="c.id">{{c.name}}</option></select><label class="form-label" for="topic-body">Mensaje</label><textarea id="topic-body" name="body" class="form-control" rows="5" [(ngModel)]="topicDraft.body" required maxlength="4000"></textarea></div><div class="modal-footer"><button type="button" class="btn btn-secondary" (click)="topicFormOpen=false">Cancelar</button><button class="btn btn-primary" [disabled]="topicForm.invalid || !isNonBlank(topicDraft.title) || !isNonBlank(topicDraft.body)">Publicar</button></div></form></div></div></div>
@@ -107,6 +125,8 @@ export class AppComponent implements OnInit {
   topics: Topic[] = [];
   comments: Comment[] = [];
   users: AdminUser[] = [];
+  userDraft: { username: string; email: string; role: 'USER' | 'ADMIN'; password: string } = { username: '', email: '', role: 'USER', password: '' };
+  editingUserId: number | null = null;
   commentCounts: Record<number, number> = {};
   openTopicId: number | null = null;
   search = '';
@@ -138,7 +158,7 @@ export class AppComponent implements OnInit {
   passwordRules(value: string) { return passwordRules(value); }
   isNonBlank(value: string): boolean { return isNonBlank(value); }
   get visibleTopics(): Topic[] { return this.topics.filter(topic => !this.categoryFilter || topic.category?.id.toString() === this.categoryFilter); }
-  go(screen: Screen): void { this.screen = screen; this.notice = ''; this.error = false; if (screen === 'forum') this.loadForum(); }
+  go(screen: Screen): void { this.screen = screen; this.notice = ''; this.error = false; if (screen === 'forum') this.loadForum(); if (screen === 'users') this.loadUsers(); }
 
   login(): void {
     this.http.post<{ token: string }>('/users-api/auth/login', this.loginData).subscribe({ next: response => { localStorage.setItem('foro-token', response.token); this.http.get<Identity>('/users-api/auth/me').subscribe({ next: user => { this.identity = user; this.screen = 'forum'; this.setNotice('¡Bienvenido al foro!'); this.loadProfile(); this.loadForum(); }, error: e => this.fail(e) }); }, error: e => this.fail(e) });
@@ -187,6 +207,24 @@ export class AppComponent implements OnInit {
   addCategory(): void { const name = this.categoryDraft.trim(); if (!name) return; this.http.post('/forum-api/categories', { name }).subscribe({ next: () => { this.categoryDraft = ''; this.loadForum(); }, error: e => this.fail(e) }); }
   deleteCategory(category: Category): void { if (!confirm(`¿Eliminar la categoría ${category.name}?`)) return; this.http.delete(`/forum-api/categories/${category.id}`).subscribe({ next: () => this.loadForum(), error: e => this.fail(e) }); }
   loadUsers(): void { this.http.get<AdminUser[]>('/users-api/users').subscribe({ next: users => this.users = users, error: e => this.fail(e) }); }
+  newUser(): void { this.editingUserId = null; this.userDraft = { username: '', email: '', role: 'USER', password: '' }; }
+  editUser(user: AdminUser): void { this.editingUserId = user.id; this.userDraft = { username: user.username, email: user.email, role: user.role, password: '' }; }
+  cancelUserEdit(): void { this.newUser(); }
+  saveUser(): void {
+    const username = this.userDraft.username.trim();
+    const email = this.userDraft.email.trim();
+    if (!username || !email) return;
+    if (this.editingUserId !== null) {
+      this.http.put<AdminUser>(`/users-api/users/${this.editingUserId}`, { username, email, role: this.userDraft.role }).subscribe({ next: () => { this.setNotice('Usuario actualizado.'); this.newUser(); this.loadUsers(); }, error: e => this.fail(e) });
+      return;
+    }
+    if (this.userDraft.password.length < 12) return;
+    this.http.post<AdminUser>('/users-api/users', { username, email, role: this.userDraft.role, password: this.userDraft.password }).subscribe({ next: () => { this.setNotice('Usuario creado.'); this.newUser(); this.loadUsers(); }, error: e => this.fail(e) });
+  }
+  deleteUser(user: AdminUser): void {
+    if (!confirm(`¿Eliminar al usuario ${user.username}?`)) return;
+    this.http.delete(`/users-api/users/${user.id}`).subscribe({ next: () => { this.users = this.users.filter(candidate => candidate.id !== user.id); if (this.editingUserId === user.id) this.newUser(); this.setNotice('Usuario eliminado.'); }, error: e => this.fail(e) });
+  }
   private setNotice(message: string): void { this.notice = message; this.error = false; }
   private fail(error: HttpErrorResponse): void { this.notice = error.status === 0 ? 'No se pudo conectar con el servicio. Inténtalo más tarde.' : error.error?.detail || error.error?.message || 'No se pudo completar la solicitud.'; this.error = true; }
 }

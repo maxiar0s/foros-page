@@ -613,3 +613,80 @@ describe('AppComponent Semana 8 — flujos completos', () => {
   });
 
 });
+
+describe('AppComponent Semana 9 — administración de usuarios', () => {
+  let http: HttpTestingController;
+  const adminUser = { id: 9, username: 'nuevo', email: 'nuevo@test.cl', role: 'ADMIN' as const };
+
+  beforeEach(async () => {
+    localStorage.removeItem('foro-token');
+    window.location.hash = '';
+    await TestBed.configureTestingModule({
+      imports: [AppComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()]
+    }).compileComponents();
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => { http.verify(); localStorage.removeItem('foro-token'); window.location.hash = ''; });
+
+  function createApp() {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    return { fixture, app: fixture.componentInstance };
+  }
+
+  it('crea un usuario desde la pantalla admin y recarga la lista', () => {
+    const { app, fixture } = createApp();
+    app.identity = { id: 1, username: 'admin', role: 'ADMIN' };
+    app.go('users');
+    http.expectOne('/users-api/users').flush([]);
+    app.userDraft = { username: ' nuevo ', email: ' nuevo@test.cl ', role: 'ADMIN', password: 'ClaveSegura123' };
+    app.saveUser();
+    const request = http.expectOne('/users-api/users');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ username: 'nuevo', email: 'nuevo@test.cl', role: 'ADMIN', password: 'ClaveSegura123' });
+    request.flush(adminUser, { status: 201, statusText: 'Created' });
+    http.expectOne('/users-api/users').flush([adminUser]);
+    expect(app.notice).toBe('Usuario creado.');
+    expect(app.users).toEqual([adminUser]);
+    fixture.destroy();
+  });
+
+  it('edita un usuario sin reenviar la contraseña', () => {
+    const { app, fixture } = createApp();
+    app.editUser(adminUser);
+    app.userDraft = { username: 'editado', email: 'editado@test.cl', role: 'USER', password: '' };
+    app.saveUser();
+    const request = http.expectOne('/users-api/users/9');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ username: 'editado', email: 'editado@test.cl', role: 'USER' });
+    request.flush({ ...adminUser, username: 'editado', role: 'USER' });
+    http.expectOne('/users-api/users').flush([]);
+    expect(app.notice).toBe('Usuario actualizado.');
+    expect(app.editingUserId).toBeNull();
+    fixture.destroy();
+  });
+
+  it('elimina un usuario tras confirmar y lo quita de la lista', () => {
+    const { app, fixture } = createApp();
+    app.users = [adminUser];
+    spyOn(window, 'confirm').and.returnValue(true);
+    app.deleteUser(adminUser);
+    const request = http.expectOne('/users-api/users/9');
+    expect(request.request.method).toBe('DELETE');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    expect(app.users).toEqual([]);
+    fixture.destroy();
+  });
+
+  it('no envía la creación con usuario vacío o contraseña corta', () => {
+    const { app, fixture } = createApp();
+    app.userDraft = { username: '   ', email: 'x@test.cl', role: 'USER', password: 'ClaveSegura123' };
+    app.saveUser();
+    app.userDraft = { username: 'ok', email: 'ok@test.cl', role: 'USER', password: 'corta' };
+    app.saveUser();
+    http.expectNone('/users-api/users');
+    fixture.destroy();
+  });
+});
