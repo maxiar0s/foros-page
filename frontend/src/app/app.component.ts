@@ -94,10 +94,10 @@ type Screen = 'login' | 'register' | 'forum' | 'profile' | 'recovery' | 'reset' 
         <div class="row g-3 mb-4"><div class="col-12 col-md-8"><label class="visually-hidden" for="search">Buscar temas</label><input id="search" class="form-control" [(ngModel)]="search" (ngModelChange)="loadTopics()" placeholder="Buscar temas..." aria-label="Buscar temas"></div>
           <div class="col-12 col-md-4"><label class="visually-hidden" for="category-filter">Filtrar por categoría</label><select id="category-filter" class="form-select" [(ngModel)]="categoryFilter"><option value="">Todas las categorías</option><option *ngFor="let category of categories" [value]="category.id">{{category.name}}</option></select></div></div>
         <div class="row g-4"><div class="col-12 col-lg-8"><article *ngFor="let topic of visibleTopics" class="card mb-3"><div class="card-body">
-          <div class="d-flex justify-content-between gap-2"><div><span class="badge text-bg-light">{{topic.category.name}}</span><h2 class="h5 mt-2">{{topic.title}}</h2></div><button *ngIf="canModerate(topic.authorId)" class="btn btn-sm btn-outline-danger align-self-start" (click)="deleteTopic(topic)" aria-label="Eliminar tema">Eliminar</button></div>
+          <div class="d-flex justify-content-between gap-2"><div><span class="badge text-bg-light">{{topic.category.name}}</span><h2 class="h5 mt-2">{{topic.title}}</h2></div><div class="d-flex gap-1 align-self-start"><button *ngIf="identity?.id === topic.authorId" class="btn btn-sm btn-outline-secondary" (click)="editTopic(topic)" aria-label="Editar tema">Editar</button><button *ngIf="canModerate(topic.authorId)" class="btn btn-sm btn-outline-danger" (click)="deleteTopic(topic)" aria-label="Eliminar tema">Eliminar</button></div></div>
           <p class="mb-2 text-break">{{topic.body}}</p><div class="small text-secondary">Por usuario {{topic.authorId}} · {{topic.createdAt | date:'mediumDate'}}</div>
           <button class="btn btn-link px-0" (click)="toggleComments(topic)">Comentarios ({{commentCounts[topic.id] || 0}})</button>
-          <div *ngIf="openTopicId === topic.id" class="border-top pt-3"><div *ngFor="let comment of comments" class="mb-3"><p class="mb-1">{{comment.body}}</p><span class="small text-secondary">Usuario {{comment.authorId}}</span><button *ngIf="canModerate(comment.authorId)" class="btn btn-sm btn-link text-danger" (click)="deleteComment(topic, comment)">Eliminar</button></div>
+          <div *ngIf="openTopicId === topic.id" class="border-top pt-3"><div *ngFor="let comment of comments" class="mb-3"><form *ngIf="editingCommentId === comment.id" (ngSubmit)="saveComment(topic, comment)" #editCommentForm="ngForm" class="d-flex flex-wrap gap-2"><label class="visually-hidden" [for]="'edit-comment-'+comment.id">Editar comentario</label><input [id]="'edit-comment-'+comment.id" name="editComment" class="form-control" [(ngModel)]="commentEditDraft" required maxlength="2000"><button class="btn btn-primary btn-sm" [disabled]="editCommentForm.invalid || !isNonBlank(commentEditDraft)">Guardar</button><button type="button" class="btn btn-outline-secondary btn-sm" (click)="cancelCommentEdit()">Cancelar</button></form><ng-container *ngIf="editingCommentId !== comment.id"><p class="mb-1">{{comment.body}}</p><span class="small text-secondary">Usuario {{comment.authorId}}</span><button *ngIf="identity?.id === comment.authorId" class="btn btn-sm btn-link" (click)="editComment(comment)">Editar</button><button *ngIf="canModerate(comment.authorId)" class="btn btn-sm btn-link text-danger" (click)="deleteComment(topic, comment)">Eliminar</button></ng-container></div>
             <form *ngIf="identity" (ngSubmit)="addComment(topic)" #commentForm="ngForm" class="d-flex gap-2"><label class="visually-hidden" [for]="'comment-'+topic.id">Escribe un comentario</label><input [id]="'comment-'+topic.id" name="comment" class="form-control" [(ngModel)]="commentDraft" required maxlength="2000"><button class="btn btn-outline-primary" [disabled]="commentForm.invalid || !isNonBlank(commentDraft)">Comentar</button></form>
             <p *ngIf="!identity" class="small">Inicia sesión para comentar.</p>
           </div>
@@ -107,7 +107,7 @@ type Screen = 'login' | 'register' | 'forum' | 'profile' | 'recovery' | 'reset' 
           <div *ngIf="identity?.role === 'ADMIN'" class="card mt-3"><div class="card-body"><h2 class="h5">Administración</h2><button class="btn btn-sm btn-outline-primary" (click)="go('users')">Administrar usuarios</button></div></div>
         </aside></div>
       </section>
-      <div *ngIf="screen === 'forum' && identity && topicFormOpen" class="modal d-block" role="dialog" aria-modal="true" aria-labelledby="topic-dialog-title"><div class="modal-dialog"><div class="modal-content"><form (ngSubmit)="createTopic()" #topicForm="ngForm"><div class="modal-header"><h2 id="topic-dialog-title" class="modal-title fs-5">Nuevo tema</h2><button type="button" class="btn-close" aria-label="Cerrar" (click)="topicFormOpen=false"></button></div><div class="modal-body"><label class="form-label" for="topic-title">Título</label><input id="topic-title" name="title" class="form-control mb-3" [(ngModel)]="topicDraft.title" required maxlength="200"><label class="form-label" for="topic-category">Categoría</label><select id="topic-category" name="category" class="form-select mb-3" [(ngModel)]="topicDraft.categoryId" required><option [ngValue]="null">Elige una categoría</option><option *ngFor="let c of categories" [ngValue]="c.id">{{c.name}}</option></select><label class="form-label" for="topic-body">Mensaje</label><textarea id="topic-body" name="body" class="form-control" rows="5" [(ngModel)]="topicDraft.body" required maxlength="4000"></textarea></div><div class="modal-footer"><button type="button" class="btn btn-secondary" (click)="topicFormOpen=false">Cancelar</button><button class="btn btn-primary" [disabled]="topicForm.invalid || !isNonBlank(topicDraft.title) || !isNonBlank(topicDraft.body)">Publicar</button></div></form></div></div></div>
+      <div *ngIf="screen === 'forum' && identity && topicFormOpen" class="modal d-block" role="dialog" aria-modal="true" aria-labelledby="topic-dialog-title"><div class="modal-dialog"><div class="modal-content"><form (ngSubmit)="saveTopic()" #topicForm="ngForm"><div class="modal-header"><h2 id="topic-dialog-title" class="modal-title fs-5">{{ editingTopicId !== null ? 'Editar tema' : 'Nuevo tema' }}</h2><button type="button" class="btn-close" aria-label="Cerrar" (click)="closeTopicForm()"></button></div><div class="modal-body"><label class="form-label" for="topic-title">Título</label><input id="topic-title" name="title" class="form-control mb-3" [(ngModel)]="topicDraft.title" required maxlength="200"><label class="form-label" for="topic-category">Categoría</label><select id="topic-category" name="category" class="form-select mb-3" [(ngModel)]="topicDraft.categoryId" required><option [ngValue]="null">Elige una categoría</option><option *ngFor="let c of categories" [ngValue]="c.id">{{c.name}}</option></select><label class="form-label" for="topic-body">Mensaje</label><textarea id="topic-body" name="body" class="form-control" rows="5" [(ngModel)]="topicDraft.body" required maxlength="4000"></textarea></div><div class="modal-footer"><button type="button" class="btn btn-secondary" (click)="closeTopicForm()">Cancelar</button><button class="btn btn-primary" [disabled]="topicForm.invalid || !isNonBlank(topicDraft.title) || !isNonBlank(topicDraft.body)">{{ editingTopicId !== null ? 'Guardar' : 'Publicar' }}</button></div></form></div></div></div>
     </main>
     <footer class="container py-4 border-top text-secondary small">Foro DUOC · Conversaciones para aprender en comunidad</footer>
   `
@@ -135,6 +135,9 @@ export class AppComponent implements OnInit {
   commentDraft = '';
   topicDraft: { title: string; body: string; categoryId: number | null } = { title: '', body: '', categoryId: null };
   topicFormOpen = false;
+  editingTopicId: number | null = null;
+  editingCommentId: number | null = null;
+  commentEditDraft = '';
   notice = '';
   error = false;
   readonly ruleList = [
@@ -193,13 +196,26 @@ export class AppComponent implements OnInit {
     this.http.get<Topic[]>('/forum-api/topics', { params }).subscribe({ next: topics => { this.topics = topics; topics.forEach(t => this.http.get<Comment[]>(`/forum-api/topics/${t.id}/comments`).subscribe({ next: comments => this.commentCounts[t.id] = comments.length })); }, error: e => this.fail(e) });
   }
   toggleComments(topic: Topic): void { this.openTopicId = this.openTopicId === topic.id ? null : topic.id; if (this.openTopicId) this.http.get<Comment[]>(`/forum-api/topics/${topic.id}/comments`).subscribe({ next: data => this.comments = data, error: e => this.fail(e) }); }
+  editComment(comment: Comment): void { this.editingCommentId = comment.id; this.commentEditDraft = comment.body; }
+  cancelCommentEdit(): void { this.editingCommentId = null; this.commentEditDraft = ''; }
+  saveComment(topic: Topic, comment: Comment): void {
+    const body = this.commentEditDraft.trim();
+    if (!body) return;
+    this.http.put<Comment>(`/forum-api/topics/${topic.id}/comments/${comment.id}`, { body }).subscribe({ next: updated => { comment.body = updated.body; this.cancelCommentEdit(); this.setNotice('Comentario actualizado.'); }, error: e => this.fail(e) });
+  }
   addComment(topic: Topic): void { const body = this.commentDraft.trim(); if (!body) return; this.http.post<Comment>(`/forum-api/topics/${topic.id}/comments`, { body }).subscribe({ next: () => { this.commentDraft = ''; this.toggleComments(topic); this.toggleComments(topic); this.commentCounts[topic.id] = (this.commentCounts[topic.id] || 0) + 1; }, error: e => this.fail(e) }); }
-  newTopic(): void { this.topicDraft = { title: '', body: '', categoryId: null }; this.topicFormOpen = true; }
-  createTopic(): void {
+  newTopic(): void { this.editingTopicId = null; this.topicDraft = { title: '', body: '', categoryId: null }; this.topicFormOpen = true; }
+  editTopic(topic: Topic): void { this.editingTopicId = topic.id; this.topicDraft = { title: topic.title, body: topic.body, categoryId: topic.category.id }; this.topicFormOpen = true; }
+  closeTopicForm(): void { this.topicFormOpen = false; this.editingTopicId = null; this.topicDraft = { title: '', body: '', categoryId: null }; }
+  saveTopic(): void {
     const title = this.topicDraft.title.trim();
     const body = this.topicDraft.body.trim();
     if (!title || !body || !this.topicDraft.categoryId) return;
-    this.http.post('/forum-api/topics', { ...this.topicDraft, title, body }).subscribe({ next: () => { this.topicFormOpen = false; this.setNotice('Tema publicado.'); this.loadTopics(); }, error: e => this.fail(e) });
+    if (this.editingTopicId !== null) {
+      this.http.put<Topic>(`/forum-api/topics/${this.editingTopicId}`, { title, body, categoryId: this.topicDraft.categoryId }).subscribe({ next: () => { this.closeTopicForm(); this.setNotice('Tema actualizado.'); this.loadTopics(); }, error: e => this.fail(e) });
+      return;
+    }
+    this.http.post('/forum-api/topics', { ...this.topicDraft, title, body }).subscribe({ next: () => { this.closeTopicForm(); this.setNotice('Tema publicado.'); this.loadTopics(); }, error: e => this.fail(e) });
   }
   canModerate(authorId: number): boolean { return this.identity?.role === 'ADMIN' || this.identity?.id === authorId; }
   deleteTopic(topic: Topic): void { if (!confirm(`¿Eliminar “${topic.title}”?`)) return; const url = this.identity?.role === 'ADMIN' ? `/moderation-api/topics/${topic.id}` : `/forum-api/topics/${topic.id}`; this.http.delete(url).subscribe({ next: () => { this.topics = this.topics.filter(t => t.id !== topic.id); this.setNotice('Tema eliminado.'); }, error: e => this.fail(e) }); }

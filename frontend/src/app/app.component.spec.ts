@@ -39,7 +39,7 @@ describe('AppComponent validation and startup', () => {
     const publish = Array.from(buttons).find(button => button.textContent?.trim() === 'Publicar');
     if (!publish) throw new Error('No se encontró el botón Publicar');
     expect(publish.disabled).toBeTrue();
-    app.createTopic();
+    app.saveTopic();
     http.expectNone('/forum-api/topics');
     fixture.destroy();
   });
@@ -425,14 +425,14 @@ describe('AppComponent Semana 8 — flujos completos', () => {
     fixture.destroy();
   });
 
-  it('newTopic abre el formulario limpio y createTopic publica y recarga', () => {
+  it('newTopic abre el formulario limpio y saveTopic publica y recarga', () => {
     const { app, fixture } = createApp();
     app.topicDraft = { title: 'viejo', body: 'viejo', categoryId: 9 };
     app.newTopic();
     expect(app.topicFormOpen).toBeTrue();
     expect(app.topicDraft).toEqual({ title: '', body: '', categoryId: null });
     app.topicDraft = { title: '  Título  ', body: '  Cuerpo  ', categoryId: 1 };
-    app.createTopic();
+    app.saveTopic();
     const req = http.expectOne('/forum-api/topics');
     expect(req.request.body).toEqual({ title: 'Título', body: 'Cuerpo', categoryId: 1 });
     req.flush(topic, { status: 201, statusText: 'Created' });
@@ -443,13 +443,13 @@ describe('AppComponent Semana 8 — flujos completos', () => {
     fixture.destroy();
   });
 
-  it('createTopic sin categoría no envía petición; y el fallo se notifica', () => {
+  it('saveTopic sin categoría no envía petición; y el fallo se notifica', () => {
     const { app, fixture } = createApp();
     app.topicDraft = { title: 'T', body: 'B', categoryId: null };
-    app.createTopic();
+    app.saveTopic();
     http.expectNone('/forum-api/topics');
     app.topicDraft = { title: 'T', body: 'B', categoryId: 1 };
-    app.createTopic();
+    app.saveTopic();
     http.expectOne('/forum-api/topics').flush({ detail: 'Categoría inválida' }, { status: 400, statusText: 'Bad' });
     expect(app.notice).toBe('Categoría inválida');
     fixture.destroy();
@@ -687,6 +687,43 @@ describe('AppComponent Semana 9 — administración de usuarios', () => {
     app.userDraft = { username: 'ok', email: 'ok@test.cl', role: 'USER', password: 'corta' };
     app.saveUser();
     http.expectNone('/users-api/users');
+    fixture.destroy();
+  });
+
+  it('edita un tema propio con PUT y recarga la lista', () => {
+    const { app, fixture } = createApp();
+    app.identity = { id: 2, username: 'member', role: 'USER' };
+    const topic = { id: 12, title: 'Tema uno', body: 'Contenido', authorId: 2, category: { id: 1, name: 'Ayuda' }, createdAt: '' };
+    app.editTopic(topic);
+    expect(app.topicFormOpen).toBeTrue();
+    expect(app.topicDraft).toEqual({ title: 'Tema uno', body: 'Contenido', categoryId: 1 });
+    app.topicDraft.body = 'Editado';
+    app.saveTopic();
+    const request = http.expectOne('/forum-api/topics/12');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ title: 'Tema uno', body: 'Editado', categoryId: 1 });
+    request.flush({ ...topic, body: 'Editado' });
+    http.expectOne('/forum-api/topics').flush([]);
+    expect(app.topicFormOpen).toBeFalse();
+    expect(app.notice).toBe('Tema actualizado.');
+    fixture.destroy();
+  });
+
+  it('edita un comentario propio con PUT', () => {
+    const { app, fixture } = createApp();
+    const topic = { id: 12, title: 'Tema', body: 'Contenido', authorId: 2, category: { id: 1, name: 'Ayuda' }, createdAt: '' };
+    const comment = { id: 34, body: 'Comentario', authorId: 2, createdAt: '' };
+    app.comments = [comment];
+    app.editComment(comment);
+    expect(app.commentEditDraft).toBe('Comentario');
+    app.commentEditDraft = '  Comentario editado  ';
+    app.saveComment(topic, comment);
+    const request = http.expectOne('/forum-api/topics/12/comments/34');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ body: 'Comentario editado' });
+    request.flush({ ...comment, body: 'Comentario editado' });
+    expect(app.comments[0].body).toBe('Comentario editado');
+    expect(app.editingCommentId).toBeNull();
     fixture.destroy();
   });
 });
