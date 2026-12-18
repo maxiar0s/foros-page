@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"spring.datasource.url=jdbc:h2:mem:forum;MODE=Oracle;DB_CLOSE_DELAY=-1", "spring.datasource.driver-class-name=org.h2.Driver", "spring.jpa.hibernate.ddl-auto=create", "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"})
 class ForumHttpTest {
     @Autowired TestRestTemplate http;
+    @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
     @MockBean IdentityClient identities;
 
     @Test void categoryCrudRequiresAdminAndTopicsRequireAuthentication() {
@@ -50,6 +51,29 @@ class ForumHttpTest {
         assertThat(http.exchange("/api/topics/1",HttpMethod.DELETE,auth("admin"),String.class).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         assertThat(http.exchange("/api/topics/1",HttpMethod.GET,auth("alice"),String.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(http.exchange("/api/topics/1/comments",HttpMethod.GET,auth("alice"),String.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test void crudHappyPathsReturnReadableResources() {
+        when(identities.authenticate("admin")).thenReturn(new Identity(91L,"boss","ADMIN"));
+        when(identities.authenticate("alice")).thenReturn(new Identity(17L,"alice","USER"));
+        long categoryId = readId(http.exchange("/api/categories",HttpMethod.POST,request("admin","{\"name\":\"Crud\"}"),String.class).getBody());
+        assertThat(http.exchange("/api/categories/"+categoryId,HttpMethod.GET,auth("alice"),String.class).getBody()).contains("Crud");
+        assertThat(http.exchange("/api/categories/"+categoryId,HttpMethod.PUT,request("admin","{\"name\":\"Crud renamed\"}"),String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        long topicId = readId(http.exchange("/api/topics",HttpMethod.POST,request("alice","{\"categoryId\":"+categoryId+",\"title\":\"Crud topic\",\"body\":\"Body\"}"),String.class).getBody());
+        assertThat(http.exchange("/api/topics/"+topicId,HttpMethod.GET,auth("alice"),String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        long commentId = readId(http.exchange("/api/topics/"+topicId+"/comments",HttpMethod.POST,request("alice","{\"body\":\"Comment\"}"),String.class).getBody());
+        assertThat(http.exchange("/api/topics/"+topicId+"/comments/"+commentId,HttpMethod.PUT,request("alice","{\"body\":\"Edited\"}"),String.class).getBody()).contains("Edited");
+        assertThat(http.exchange("/api/topics/"+topicId+"/comments/"+commentId,HttpMethod.DELETE,auth("alice"),String.class).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+
+        assertThat(http.exchange("/api/topics/"+topicId,HttpMethod.DELETE,auth("admin"),String.class).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(http.exchange("/api/categories/"+categoryId,HttpMethod.DELETE,auth("admin"),String.class).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(http.exchange("/api/categories/"+categoryId,HttpMethod.GET,auth("alice"),String.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    private long readId(String body) {
+        try { return json.readTree(body).get("id").asLong(); } catch (Exception exception) { throw new IllegalStateException(exception); }
     }
 
     private HttpEntity<String> request(String token,String body){ HttpHeaders h=headers(token);h.setContentType(MediaType.APPLICATION_JSON);return new HttpEntity<>(body,h); }

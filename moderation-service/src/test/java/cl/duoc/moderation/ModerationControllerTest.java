@@ -29,6 +29,17 @@ class ModerationControllerTest {
         verify(forum, never()).banTopic(12L, "user-token");
     }
 
+    @Test void missingOrUnresolvableBearerTokenIsUnauthorized() throws Exception {
+        http.perform(delete("/api/moderation/topics/12").header("Authorization", "Bearer "))
+                .andExpect(status().isUnauthorized());
+        when(identities.authenticate("unknown-token")).thenReturn(null);
+        http.perform(delete("/api/moderation/topics/12").header("Authorization", "Bearer unknown-token"))
+                .andExpect(status().isUnauthorized());
+        when(identities.authenticate("null-id")).thenReturn(new Identity(null, "ghost", "ADMIN"));
+        http.perform(delete("/api/moderation/topics/12").header("Authorization", "Bearer null-id"))
+                .andExpect(status().isUnauthorized());
+    }
+
     @Test void adminTopicsAndCommentsAreDelegatedToForumApi() throws Exception {
         when(identities.authenticate("admin-token")).thenReturn(new Identity(1L, "root", "ADMIN"));
         http.perform(delete("/api/moderation/topics/12").header("Authorization", "Bearer admin-token"))
