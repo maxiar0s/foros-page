@@ -23,7 +23,7 @@ services:
       context: ./users-service
     environment:
       SERVER_PORT: 8081
-      ORACLE_JDBC_URL: jdbc:oracle:thin:@//oracle:1521/FREEPDB1
+      ORACLE_JDBC_URL: ${ORACLE_JDBC_URL:-jdbc:oracle:thin:@//oracle:1521/FREEPDB1}
       ORACLE_USERNAME: ${ORACLE_APP_USER:-FORUM_APP}
       ORACLE_PASSWORD: ${ORACLE_APP_PASSWORD:-LocalOnly-ChangeMe-456!}
       DDL_AUTO: validate
@@ -54,7 +54,7 @@ services:
       context: ./forum-service
     environment:
       SERVER_PORT: 8082
-      ORACLE_JDBC_URL: jdbc:oracle:thin:@//oracle:1521/FREEPDB1
+      ORACLE_JDBC_URL: ${ORACLE_JDBC_URL:-jdbc:oracle:thin:@//oracle:1521/FREEPDB1}
       ORACLE_USERNAME: ${ORACLE_APP_USER:-FORUM_APP}
       ORACLE_PASSWORD: ${ORACLE_APP_PASSWORD:-LocalOnly-ChangeMe-456!}
       DDL_AUTO: validate
@@ -95,6 +95,10 @@ services:
   frontend:
     build:
       context: ./frontend
+    environment:
+      USERS_API_BASE: ${USERS_API_BASE:-http://users-service:8081}
+      FORUM_API_BASE: ${FORUM_API_BASE:-http://forum-service:8082}
+      MODERATION_API_BASE: ${MODERATION_API_BASE:-http://moderation-service:8083}
     ports:
       - "${FRONTEND_PORT:-4200}:80"
     depends_on:
