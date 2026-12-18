@@ -641,11 +641,11 @@ describe('AppComponent Semana 9 — administración de usuarios', () => {
     app.identity = { id: 1, username: 'admin', role: 'ADMIN' };
     app.go('users');
     http.expectOne('/users-api/users').flush([]);
-    app.userDraft = { username: ' nuevo ', email: ' nuevo@test.cl ', role: 'ADMIN', password: 'ClaveSegura123' };
+    app.userDraft = { username: ' nuevo ', email: ' nuevo@test.cl ', role: 'ADMIN', password: 'ClaveSegura123!' };
     app.saveUser();
     const request = http.expectOne('/users-api/users');
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ username: 'nuevo', email: 'nuevo@test.cl', role: 'ADMIN', password: 'ClaveSegura123' });
+    expect(request.request.body).toEqual({ username: 'nuevo', email: 'nuevo@test.cl', role: 'ADMIN', password: 'ClaveSegura123!' });
     request.flush(adminUser, { status: 201, statusText: 'Created' });
     http.expectOne('/users-api/users').flush([adminUser]);
     expect(app.notice).toBe('Usuario creado.');
@@ -682,9 +682,11 @@ describe('AppComponent Semana 9 — administración de usuarios', () => {
 
   it('no envía la creación con usuario vacío o contraseña corta', () => {
     const { app, fixture } = createApp();
-    app.userDraft = { username: '   ', email: 'x@test.cl', role: 'USER', password: 'ClaveSegura123' };
+    app.userDraft = { username: '   ', email: 'x@test.cl', role: 'USER', password: 'ClaveSegura123!' };
     app.saveUser();
     app.userDraft = { username: 'ok', email: 'ok@test.cl', role: 'USER', password: 'corta' };
+    app.saveUser();
+    app.userDraft = { username: 'ok', email: 'ok@test.cl', role: 'USER', password: 'SinEspecial123' };
     app.saveUser();
     http.expectNone('/users-api/users');
     fixture.destroy();

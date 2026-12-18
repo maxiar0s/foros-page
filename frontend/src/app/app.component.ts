@@ -35,8 +35,8 @@ type Screen = 'login' | 'register' | 'forum' | 'profile' | 'recovery' | 'reset' 
       <div *ngIf="notice" class="alert" [class.alert-danger]="error" [class.alert-success]="!error" role="status">{{notice}}</div>
       <section *ngIf="screen === 'login'" class="row justify-content-center"><div class="col-12 col-md-7 col-lg-5">
         <h1 class="h3 mb-3">Iniciar sesión</h1><form (ngSubmit)="login()" #loginForm="ngForm" novalidate>
-          <label class="form-label" for="login-username">Nombre de usuario</label><input id="login-username" name="username" class="form-control mb-3" [(ngModel)]="loginData.username" required autocomplete="username">
-          <label class="form-label" for="login-password">Contraseña</label><input id="login-password" name="password" type="password" class="form-control mb-3" [(ngModel)]="loginData.password" required autocomplete="current-password">
+          <label class="form-label" for="login-username">Nombre de usuario</label><input id="login-username" name="username" class="form-control mb-3" [(ngModel)]="loginData.username" required maxlength="50" autocomplete="username">
+          <label class="form-label" for="login-password">Contraseña</label><input id="login-password" name="password" type="password" class="form-control mb-3" [(ngModel)]="loginData.password" required maxlength="72" autocomplete="current-password">
           <button class="btn btn-primary w-100" [disabled]="loginForm.invalid">Entrar</button>
         </form><button class="btn btn-link px-0 mt-2" (click)="showRecovery()">¿Olvidaste tu contraseña?</button>
         <p>¿No tienes cuenta? <button class="btn btn-link px-0" (click)="go('register')">Regístrate</button></p>
@@ -47,7 +47,7 @@ type Screen = 'login' | 'register' | 'forum' | 'profile' | 'recovery' | 'reset' 
           <label class="form-label" for="reg-email">Correo electrónico</label><input id="reg-email" name="email" type="email" class="form-control mb-3" [(ngModel)]="registerData.email" required email maxlength="254" autocomplete="email">
           <label class="form-label" for="reg-password">Contraseña</label><input id="reg-password" name="password" type="password" class="form-control" [(ngModel)]="registerData.password" required minlength="8" maxlength="72" autocomplete="new-password" aria-describedby="password-rules">
           <ul id="password-rules" class="small mt-2" aria-label="Requisitos de contraseña"><li *ngFor="let rule of ruleList" [class.text-success]="passwordRules(registerData.password)[rule.key]" [class.text-danger]="!passwordRules(registerData.password)[rule.key]">{{rule.label}}</li></ul>
-          <label class="form-label" for="reg-confirm">Confirmar contraseña</label><input id="reg-confirm" name="confirm" type="password" class="form-control mb-3" [(ngModel)]="registerData.confirm" required autocomplete="new-password">
+          <label class="form-label" for="reg-confirm">Confirmar contraseña</label><input id="reg-confirm" name="confirm" type="password" class="form-control mb-3" [(ngModel)]="registerData.confirm" required maxlength="72" autocomplete="new-password">
           <button class="btn btn-primary w-100" [disabled]="registerForm.invalid || !passwordValid || registerData.password !== registerData.confirm">Crear cuenta</button>
         </form><p class="mt-3">¿Ya tienes cuenta? <button class="btn btn-link px-0" (click)="go('login')">Inicia sesión</button></p>
       </div></section>
@@ -60,7 +60,7 @@ type Screen = 'login' | 'register' | 'forum' | 'profile' | 'recovery' | 'reset' 
         <h1 class="h3 mb-3">Elegir nueva contraseña</h1><form (ngSubmit)="resetPassword()" #resetForm="ngForm">
           <label class="form-label" for="reset-password">Nueva contraseña</label><input id="reset-password" name="password" type="password" class="form-control" [(ngModel)]="resetData.password" required minlength="8" maxlength="72" autocomplete="new-password" aria-describedby="reset-password-rules">
           <ul id="reset-password-rules" class="small mt-2" aria-label="Requisitos de contraseña"><li *ngFor="let rule of ruleList" [class.text-success]="passwordRules(resetData.password)[rule.key]" [class.text-danger]="!passwordRules(resetData.password)[rule.key]">{{rule.label}}</li></ul>
-          <label class="form-label" for="reset-confirm">Confirmar contraseña</label><input id="reset-confirm" name="confirm" type="password" class="form-control mb-3" [(ngModel)]="resetData.confirm" required autocomplete="new-password">
+          <label class="form-label" for="reset-confirm">Confirmar contraseña</label><input id="reset-confirm" name="confirm" type="password" class="form-control mb-3" [(ngModel)]="resetData.confirm" required maxlength="72" autocomplete="new-password">
           <button class="btn btn-primary w-100" [disabled]="resetForm.invalid || !passwordValidForReset || resetData.password !== resetData.confirm">Cambiar contraseña</button>
         </form><button class="btn btn-link px-0 mt-2" (click)="go('login')">Volver a iniciar sesión</button>
       </div></section>
@@ -79,7 +79,7 @@ type Screen = 'login' | 'register' | 'forum' | 'profile' | 'recovery' | 'reset' 
             <div class="col-12 col-md-6"><label class="form-label" for="user-username">Nombre de usuario</label><input id="user-username" name="username" class="form-control" [(ngModel)]="userDraft.username" required maxlength="50" autocomplete="off"></div>
             <div class="col-12 col-md-6"><label class="form-label" for="user-email">Correo electrónico</label><input id="user-email" name="email" type="email" class="form-control" [(ngModel)]="userDraft.email" required email maxlength="254" autocomplete="off"></div>
             <div class="col-12 col-md-6"><label class="form-label" for="user-role">Rol</label><select id="user-role" name="role" class="form-select" [(ngModel)]="userDraft.role" required><option value="USER">USER</option><option value="ADMIN">ADMIN</option></select></div>
-            <div class="col-12 col-md-6" *ngIf="editingUserId === null"><label class="form-label" for="user-password">Contraseña inicial</label><input id="user-password" name="password" type="password" class="form-control" [(ngModel)]="userDraft.password" required minlength="12" maxlength="72" autocomplete="new-password" aria-describedby="user-password-help"><div id="user-password-help" class="form-text">Entre 12 y 72 caracteres.</div></div>
+            <div class="col-12 col-md-6" *ngIf="editingUserId === null"><label class="form-label" for="user-password">Contraseña inicial</label><input id="user-password" name="password" type="password" class="form-control" [(ngModel)]="userDraft.password" required minlength="8" maxlength="72" autocomplete="new-password" aria-describedby="user-password-help"><ul id="user-password-help" class="small mt-2" aria-label="Requisitos de contraseña"><li *ngFor="let rule of ruleList" [class.text-success]="passwordRules(userDraft.password)[rule.key]" [class.text-danger]="!passwordRules(userDraft.password)[rule.key]">{{rule.label}}</li></ul></div>
           </div>
           <div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary" [disabled]="userForm.invalid">{{ editingUserId !== null ? 'Guardar cambios' : 'Crear usuario' }}</button><button *ngIf="editingUserId !== null" type="button" class="btn btn-outline-secondary" (click)="cancelUserEdit()">Cancelar</button></div>
         </form>
@@ -234,7 +234,7 @@ export class AppComponent implements OnInit {
       this.http.put<AdminUser>(`/users-api/users/${this.editingUserId}`, { username, email, role: this.userDraft.role }).subscribe({ next: () => { this.setNotice('Usuario actualizado.'); this.newUser(); this.loadUsers(); }, error: e => this.fail(e) });
       return;
     }
-    if (this.userDraft.password.length < 12) return;
+    if (!Object.values(passwordRules(this.userDraft.password)).every(Boolean)) return;
     this.http.post<AdminUser>('/users-api/users', { username, email, role: this.userDraft.role, password: this.userDraft.password }).subscribe({ next: () => { this.setNotice('Usuario creado.'); this.newUser(); this.loadUsers(); }, error: e => this.fail(e) });
   }
   deleteUser(user: AdminUser): void {

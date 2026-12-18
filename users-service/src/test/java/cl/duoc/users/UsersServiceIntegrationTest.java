@@ -285,6 +285,20 @@ class UsersServiceIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void adminCreationEnforcesSamePasswordRulesAsRegistration() throws Exception {
+        String token = login("admin", "Admin-pass-123!");
+        mvc.perform(post("/api/users").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"weak-user\",\"email\":\"weak@example.test\",\"password\":\"alllowercase1!\",\"role\":\"USER\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/users").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"strong-user\",\"email\":\"strong@example.test\",\"password\":\"Strong-pass-123!\",\"role\":\"USER\"}"))
+                .andExpect(status().isCreated());
+        assertThat(users.findByUsername("weak-user")).isEmpty();
+    }
+
     private long findUserId(String adminToken, String username) throws Exception {
         JsonNode allUsers = objectMapper.readTree(mvc.perform(get("/api/users").header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
