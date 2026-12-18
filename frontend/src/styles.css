@@ -1,7 +1,36 @@
-:root { color-scheme: light; }
-body { background: #f7f8fa; color: #20252b; }
+:root {
+  color-scheme: light;
+  --brand: #0d5c63;
+  --brand-dark: #09444a;
+  --brand-soft: #e6f0f0;
+  --brand-accent: #e8a33d;
+}
+body { background: #f5f7f7; color: #1f2a2b; }
 header, .card { box-shadow: 0 1px 3px rgba(25, 39, 52, .06); }
 .card { border-color: #e1e6eb; }
+.navbar-brand { color: var(--brand-dark) !important; }
+.navbar-brand svg { color: var(--brand); }
+a { color: var(--brand); }
+.btn-primary {
+  --bs-btn-bg: var(--brand);
+  --bs-btn-border-color: var(--brand);
+  --bs-btn-hover-bg: var(--brand-dark);
+  --bs-btn-hover-border-color: var(--brand-dark);
+  --bs-btn-active-bg: var(--brand-dark);
+  --bs-btn-active-border-color: var(--brand-dark);
+  --bs-btn-disabled-bg: var(--brand);
+  --bs-btn-disabled-border-color: var(--brand);
+}
+.btn-outline-primary {
+  --bs-btn-color: var(--brand);
+  --bs-btn-border-color: var(--brand);
+  --bs-btn-hover-bg: var(--brand);
+  --bs-btn-hover-border-color: var(--brand);
+  --bs-btn-active-bg: var(--brand);
+  --bs-btn-active-border-color: var(--brand);
+}
+.btn-link { --bs-btn-color: var(--brand); --bs-btn-hover-color: var(--brand-dark); }
+.badge.text-bg-light { background: var(--brand-soft) !important; color: var(--brand-dark); }
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid #83b7ff; outline-offset: 2px; }
 .modal { background: rgba(16, 24, 32, .45); overflow-y: auto; }
 @media (max-width: 575.98px) { main.container { padding-left: 1rem; padding-right: 1rem; } }
