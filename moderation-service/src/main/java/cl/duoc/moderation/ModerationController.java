@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,18 +45,34 @@ class ForumClient {
 
     ForumClient(RestTemplate http) { this.http = http; }
 
+    void deleteTopic(Long topicId, String token) {
+        exchange(HttpMethod.DELETE, "/api/topics/" + topicId, token);
+    }
+
+    void deleteComment(Long topicId, Long commentId, String token) {
+        exchange(HttpMethod.DELETE, "/api/topics/" + topicId + "/comments/" + commentId, token);
+    }
+
     void banTopic(Long topicId, String token) {
-        delete("/api/topics/" + topicId, token);
+        exchange(HttpMethod.PUT, "/api/topics/" + topicId + "/ban", token);
+    }
+
+    void restoreTopic(Long topicId, String token) {
+        exchange(HttpMethod.DELETE, "/api/topics/" + topicId + "/ban", token);
     }
 
     void banComment(Long topicId, Long commentId, String token) {
-        delete("/api/topics/" + topicId + "/comments/" + commentId, token);
+        exchange(HttpMethod.PUT, "/api/topics/" + topicId + "/comments/" + commentId + "/ban", token);
     }
 
-    private void delete(String path, String token) {
+    void restoreComment(Long topicId, Long commentId, String token) {
+        exchange(HttpMethod.DELETE, "/api/topics/" + topicId + "/comments/" + commentId + "/ban", token);
+    }
+
+    private void exchange(HttpMethod method, String path, String token) {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(token);
-        http.exchange(base + path, HttpMethod.DELETE, new HttpEntity<>(headers), Void.class);
+        http.exchange(base + path, method, new HttpEntity<>(headers), Void.class);
     }
 }
 
@@ -71,15 +88,39 @@ class ModerationController {
     }
 
     @DeleteMapping("/topics/{topicId}")
+    ResponseEntity<Void> deleteTopic(@PathVariable Long topicId,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return moderate(authorization, token -> forum.deleteTopic(topicId, token));
+    }
+
+    @DeleteMapping("/topics/{topicId}/comments/{commentId}")
+    ResponseEntity<Void> deleteComment(@PathVariable Long topicId, @PathVariable Long commentId,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return moderate(authorization, token -> forum.deleteComment(topicId, commentId, token));
+    }
+
+    @PutMapping("/topics/{topicId}/ban")
     ResponseEntity<Void> banTopic(@PathVariable Long topicId,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         return moderate(authorization, token -> forum.banTopic(topicId, token));
     }
 
-    @DeleteMapping("/topics/{topicId}/comments/{commentId}")
+    @DeleteMapping("/topics/{topicId}/ban")
+    ResponseEntity<Void> restoreTopic(@PathVariable Long topicId,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return moderate(authorization, token -> forum.restoreTopic(topicId, token));
+    }
+
+    @PutMapping("/topics/{topicId}/comments/{commentId}/ban")
     ResponseEntity<Void> banComment(@PathVariable Long topicId, @PathVariable Long commentId,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         return moderate(authorization, token -> forum.banComment(topicId, commentId, token));
+    }
+
+    @DeleteMapping("/topics/{topicId}/comments/{commentId}/ban")
+    ResponseEntity<Void> restoreComment(@PathVariable Long topicId, @PathVariable Long commentId,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return moderate(authorization, token -> forum.restoreComment(topicId, commentId, token));
     }
 
     private ResponseEntity<Void> moderate(String authorization, java.util.function.Consumer<String> action) {

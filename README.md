@@ -28,6 +28,8 @@ Compose pasa al `users-service` estas variables, sin valores secretos predetermi
 
 La migración `database/migrations/001-password-recovery.sql` es manual y aditiva: crea `PASSWORD_RESET_TOKENS`, su índice y una FK a `APP_USERS`. **No se ejecuta automáticamente**, ni para bases existentes ni al crear un volumen nuevo. Compose configura `DDL_AUTO=validate`, por lo que la tabla debe estar presente antes de desplegar/arrancar `users-service` con la recuperación.
 
+La migración `database/migrations/002-topic-comment-ban.sql` también es manual y aditiva: agrega la columna `BANNED` (por defecto 0, visible) a `FORUM_TOPIC` y `FORUM_COMMENT`. Con `DDL_AUTO=validate` debe aplicarse antes de arrancar `forum-service` sobre una base existente; en un volumen nuevo ya la crea `database/init/01-forum-schema-and-seed.sql`.
+
 Antes de aplicarla, el operador debe obtener y verificar una copia de seguridad, confirmar que está conectado al PDB `FREEPDB1` y al esquema dueño correcto, revisar el SQL y comprobar el estado actual de los objetos. Aplicar el archivo una sola vez mediante una herramienta SQL aprobada y con autorización; luego verificar la tabla, el índice y la FK antes de iniciar el servicio. No ejecutar a ciegas sobre objetos existentes ni modificar datos de usuarios. En una base existente, la aplicación de esta migración requiere una acción manual deliberada; el arranque de Compose nunca debe aplicarla automáticamente.
 
 ## Datos de demostración
@@ -54,7 +56,7 @@ Importa `postman/Foro API.postman_collection.json` en Postman y ejecuta las soli
 
 Rutas principales: `POST /api/auth/login`, `GET /api/auth/me`, administración `/api/users` (ADMIN); `/api/categories` (lectura autenticada, mutaciones ADMIN); `/api/topics` (búsqueda con `?search=`, CRUD autenticado con reglas de autor/ADMIN); comentarios en `/api/topics/{id}/comments`. El servicio de foro valida el token preguntando al servicio de usuarios; las llamadas al foro deben conservar el bearer token.
 
-Moderación: `DELETE /moderation-api/topics/{topicId}` y `DELETE /moderation-api/topics/{topicId}/comments/{commentId}`. Se requiere `Authorization: Bearer <token>`; moderation verifica el token con `GET /api/auth/me` del servicio de usuarios y solo delega si la identidad devuelta tiene rol `ADMIN`. Reenvía el mismo bearer token al endpoint DELETE correspondiente del foro, que mantiene su propia autorización. El contrato actual del foro elimina temas/comentarios, por lo que estas acciones no son suspensiones reversibles.
+Moderación: banear y restaurar con `PUT`/`DELETE /moderation-api/topics/{topicId}/ban` y `PUT`/`DELETE /moderation-api/topics/{topicId}/comments/{commentId}/ban`; la eliminación definitiva sigue disponible en `DELETE /moderation-api/topics/{topicId}` y `DELETE /moderation-api/topics/{topicId}/comments/{commentId}`. Se requiere `Authorization: Bearer <token>`; moderation verifica el token con `GET /api/auth/me` del servicio de usuarios y solo delega si la identidad devuelta tiene rol `ADMIN`. Reenvía el mismo bearer token al endpoint correspondiente del foro, que mantiene su propia autorización. Un tema o comentario baneado deja de aparecer para los usuarios `USER` (listados, búsqueda y lectura por id) y solo lo ve un `ADMIN`, que puede restaurarlo; el borrado definitivo sigue siendo irreversible.
 
 ## Guion de demostración (7–10 minutos)
 

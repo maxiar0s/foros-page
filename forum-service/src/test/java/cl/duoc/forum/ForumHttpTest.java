@@ -72,6 +72,28 @@ class ForumHttpTest {
         assertThat(http.exchange("/api/categories/"+categoryId,HttpMethod.GET,auth("alice"),String.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
+    @Test void bannedTopicsAndCommentsAreHiddenFromUsersAndRestoredByAdmin() {
+        when(identities.authenticate("admin")).thenReturn(new Identity(91L,"boss","ADMIN"));
+        when(identities.authenticate("alice")).thenReturn(new Identity(17L,"alice","USER"));
+        long categoryId = readId(http.exchange("/api/categories",HttpMethod.POST,request("admin","{\"name\":\"Ban\"}"),String.class).getBody());
+        long topicId = readId(http.exchange("/api/topics",HttpMethod.POST,request("alice","{\"categoryId\":"+categoryId+",\"title\":\"Bannable\",\"body\":\"Body\"}"),String.class).getBody());
+        long commentId = readId(http.exchange("/api/topics/"+topicId+"/comments",HttpMethod.POST,request("alice","{\"body\":\"Visible comment\"}"),String.class).getBody());
+
+        assertThat(http.exchange("/api/topics/"+topicId+"/ban",HttpMethod.PUT,auth("alice"),String.class).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(http.exchange("/api/topics/"+topicId+"/comments/"+commentId+"/ban",HttpMethod.PUT,auth("admin"),String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(http.exchange("/api/topics/"+topicId+"/comments",HttpMethod.GET,auth("alice"),String.class).getBody()).doesNotContain("Visible comment");
+        assertThat(http.exchange("/api/topics/"+topicId+"/comments",HttpMethod.GET,auth("admin"),String.class).getBody()).contains("Visible comment");
+        assertThat(http.exchange("/api/topics/"+topicId+"/ban",HttpMethod.PUT,auth("admin"),String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(http.exchange("/api/topics/"+topicId,HttpMethod.GET,auth("alice"),String.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(http.exchange("/api/topics?search=Bannable",HttpMethod.GET,auth("alice"),String.class).getBody()).doesNotContain("Bannable");
+        assertThat(http.exchange("/api/topics?search=Bannable",HttpMethod.GET,auth("admin"),String.class).getBody()).contains("Bannable");
+
+        assertThat(http.exchange("/api/topics/"+topicId+"/ban",HttpMethod.DELETE,auth("admin"),String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(http.exchange("/api/topics/"+topicId,HttpMethod.GET,auth("alice"),String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(http.exchange("/api/topics/"+topicId+"/comments/"+commentId+"/ban",HttpMethod.DELETE,auth("admin"),String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(http.exchange("/api/topics/"+topicId+"/comments",HttpMethod.GET,auth("alice"),String.class).getBody()).contains("Visible comment");
+    }
+
     private long readId(String body) {
         try { return json.readTree(body).get("id").asLong(); } catch (Exception exception) { throw new IllegalStateException(exception); }
     }

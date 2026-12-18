@@ -34,6 +34,9 @@ public class Comment {
     @Column(nullable = false)
     Instant createdAt = Instant.now();
 
+    @Column(nullable = false)
+    boolean banned;
+
     protected Comment() {
     }
 }

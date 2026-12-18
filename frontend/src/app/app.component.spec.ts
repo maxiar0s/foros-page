@@ -728,4 +728,45 @@ describe('AppComponent Semana 9 — administración de usuarios', () => {
     expect(app.editingCommentId).toBeNull();
     fixture.destroy();
   });
+
+  it('banea y restaura un tema a través de moderation', () => {
+    const { app, fixture } = createApp();
+    const topic = { id: 12, title: 'T', body: 'B', authorId: 2, category: { id: 1, name: 'A' }, createdAt: '', banned: false };
+
+    app.banTopic(topic);
+    const banRequest = http.expectOne('/moderation-api/topics/12/ban');
+    expect(banRequest.request.method).toBe('PUT');
+    banRequest.flush({ ...topic, banned: true });
+    expect(topic.banned).toBeTrue();
+    expect(app.notice).toBe('Tema baneado.');
+
+    app.restoreTopic(topic);
+    const restoreRequest = http.expectOne('/moderation-api/topics/12/ban');
+    expect(restoreRequest.request.method).toBe('DELETE');
+    restoreRequest.flush({ ...topic, banned: false });
+    expect(topic.banned).toBeFalse();
+    expect(app.notice).toBe('Tema restaurado.');
+    fixture.destroy();
+  });
+
+  it('banea y restaura un comentario a través de moderation', () => {
+    const { app, fixture } = createApp();
+    const topic = { id: 12, title: 'T', body: 'B', authorId: 2, category: { id: 1, name: 'A' }, createdAt: '' };
+    const comment = { id: 34, body: 'C', authorId: 2, createdAt: '', banned: false };
+
+    app.banComment(topic, comment);
+    const banRequest = http.expectOne('/moderation-api/topics/12/comments/34/ban');
+    expect(banRequest.request.method).toBe('PUT');
+    banRequest.flush({ ...comment, banned: true });
+    expect(comment.banned).toBeTrue();
+    expect(app.notice).toBe('Comentario baneado.');
+
+    app.restoreComment(topic, comment);
+    const restoreRequest = http.expectOne('/moderation-api/topics/12/comments/34/ban');
+    expect(restoreRequest.request.method).toBe('DELETE');
+    restoreRequest.flush({ ...comment, banned: false });
+    expect(comment.banned).toBeFalse();
+    expect(app.notice).toBe('Comentario restaurado.');
+    fixture.destroy();
+  });
 });

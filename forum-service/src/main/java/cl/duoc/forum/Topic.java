@@ -54,6 +54,9 @@ public class Topic {
     @Column(nullable = false)
     Instant createdAt = Instant.now();
 
+    @Column(nullable = false)
+    boolean banned;
+
     protected Topic() {
     }
 }
@@ -92,15 +95,46 @@ class TopicApi {
         }
     }
 
+    private void requireAdmin() {
+        if (!isAdmin()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private Topic find(Long id) {
+        return topics.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
     @GetMapping
     List<Topic> list(@RequestParam(required = false) String search) {
-        return search == null || search.isBlank() ? topics.findAll()
+        List<Topic> found = search == null || search.isBlank() ? topics.findAll()
                 : topics.findByTitleContainingIgnoreCaseOrBodyContainingIgnoreCase(search, search);
+        return isAdmin() ? found : found.stream().filter(topic -> !topic.banned).toList();
     }
 
     @GetMapping("/{id}")
     Topic get(@PathVariable Long id) {
-        return topics.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        Topic topic = find(id);
+        if (topic.banned && !isAdmin()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return topic;
+    }
+
+    @PutMapping("/{id}/ban")
+    Topic ban(@PathVariable Long id) {
+        requireAdmin();
+        Topic topic = find(id);
+        topic.banned = true;
+        return topics.save(topic);
+    }
+
+    @DeleteMapping("/{id}/ban")
+    Topic restore(@PathVariable Long id) {
+        requireAdmin();
+        Topic topic = find(id);
+        topic.banned = false;
+        return topics.save(topic);
     }
 
     @PostMapping
@@ -138,7 +172,10 @@ class TopicApi {
     @GetMapping("/{id}/comments")
     List<Comment> listComments(@PathVariable Long id) {
         get(id);
-        return comments.findAll().stream().filter(comment -> comment.topic.id.equals(id)).toList();
+        return comments.findAll().stream()
+                .filter(comment -> comment.topic.id.equals(id))
+                .filter(comment -> isAdmin() || !comment.banned)
+                .toList();
     }
 
     @PostMapping("/{id}/comments")
@@ -164,6 +201,22 @@ class TopicApi {
         requireOwner(comment.authorId);
         comments.delete(comment);
         return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{id}/comments/{commentId}/ban")
+    Comment banComment(@PathVariable Long id, @PathVariable Long commentId) {
+        requireAdmin();
+        Comment comment = findComment(id, commentId);
+        comment.banned = true;
+        return comments.save(comment);
+    }
+
+    @DeleteMapping("/{id}/comments/{commentId}/ban")
+    Comment restoreComment(@PathVariable Long id, @PathVariable Long commentId) {
+        requireAdmin();
+        Comment comment = findComment(id, commentId);
+        comment.banned = false;
+        return comments.save(comment);
     }
 
     private Comment findComment(Long topicId, Long commentId) {

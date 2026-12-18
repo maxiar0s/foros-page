@@ -28,13 +28,21 @@ class ModerationClientsTest {
         assertThat(client.authenticate("token")).isNull();
     }
 
-    @Test void forumClientDeletesTopicsAndCommentsWithBearerToken() {
+    @Test void forumClientDeletesBansAndRestoresWithBearerToken() {
         RestTemplate http = mock(RestTemplate.class);
         ForumClient client = new ForumClient(http);
         ReflectionTestUtils.setField(client, "base", "http://forum:8082");
+        client.deleteTopic(12L, "token");
+        client.deleteComment(12L, 4L, "token");
         client.banTopic(12L, "token");
+        client.restoreTopic(12L, "token");
         client.banComment(12L, 4L, "token");
+        client.restoreComment(12L, 4L, "token");
         verify(http).exchange(eq("http://forum:8082/api/topics/12"), eq(HttpMethod.DELETE), any(HttpEntity.class), eq(Void.class));
         verify(http).exchange(eq("http://forum:8082/api/topics/12/comments/4"), eq(HttpMethod.DELETE), any(HttpEntity.class), eq(Void.class));
+        verify(http).exchange(eq("http://forum:8082/api/topics/12/ban"), eq(HttpMethod.PUT), any(HttpEntity.class), eq(Void.class));
+        verify(http).exchange(eq("http://forum:8082/api/topics/12/ban"), eq(HttpMethod.DELETE), any(HttpEntity.class), eq(Void.class));
+        verify(http).exchange(eq("http://forum:8082/api/topics/12/comments/4/ban"), eq(HttpMethod.PUT), any(HttpEntity.class), eq(Void.class));
+        verify(http).exchange(eq("http://forum:8082/api/topics/12/comments/4/ban"), eq(HttpMethod.DELETE), any(HttpEntity.class), eq(Void.class));
     }
 }
